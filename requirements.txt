@@ -4,3 +4,5 @@ sentence-transformers>=3.0
 openai
 python-dotenv
 streamlit
+fastapi
+uvicorn
