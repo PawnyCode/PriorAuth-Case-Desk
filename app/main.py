@@ -1,26 +1,33 @@
+from app.llm import generate_answer
 from app.loader import load_chunks
 from app.search import SearchEngine
 
 
 def main():
     engine = SearchEngine(load_chunks())
-    print(f"OpsIntel search: {len(engine.chunks)} chunks indexed. Press Enter on an empty line to quit.")
+    print(f"OpsIntel: {len(engine.chunks)} chunks indexed. Press Enter on an empty line to quit.")
 
     while True:
-        query = input("\nquestion> ").strip()
-        if not query:
-            break                                  # blank 1: leave the loop
+        question = input("\nquestion> ").strip()
+        if not question:
+            break
 
-        results = engine.search(query)              # blank 2: run the search
+        results = engine.search(question)
+        answer = generate_answer(question, results)
 
-        if not results:
-            print("No matching evidence found.")
-            continue
+        print(f"\nANSWER: {answer.answer}")
+        print(f"CONFIDENCE: {answer.confidence}")
+        if answer.escalate:
+            print(f"ESCALATE TO HUMAN: {answer.escalation_reason}")
 
-        for r in results:
-            print(f"[{r.rank}] {r.chunk.citation}  (score {r.score:.2f})")   # blank 3: 2 decimals
-            for sentence in r.evidence:
-                print("    > " + sentence)
+        print("\nSOURCES:")
+        for n in answer.citations:
+            if 1 <= n <= len(results):                 # never trust the LLM's numbers blindly
+                r = results[n - 1]
+                print(f"  [{n}] {r.chunk.citation}")
+                for sentence in r.evidence:
+                    print(f"      > {sentence}")
+
 
 if __name__ == "__main__":
     main()
