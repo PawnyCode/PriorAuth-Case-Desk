@@ -74,6 +74,9 @@ def generate_answer(question: str, results: list[SearchResult]) -> GroundedAnswe
             escalate=True,
             escalation_reason="The model did not return a valid answer.",
         )
+    if parsed.confidence == "low" and not parsed.escalate:
+        parsed.escalate = True
+        parsed.escalation_reason = "Low confidence: the evidence does not clearly answer the question."
     return parsed
 
 class SearchQueries(BaseModel):

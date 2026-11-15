@@ -14,7 +14,7 @@ def main():
 
         rewrites = rewrite_query(question)
         print(f"(searching also for: {rewrites})")
-        results = engine.search(question, extra_queries=rewrites)
+        results = engine.search(question, top_k=5, extra_queries=rewrites)
         answer = generate_answer(question, results)
 
         print(f"\nANSWER: {answer.answer}")
