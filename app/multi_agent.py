@@ -4,13 +4,16 @@ from openai import OpenAI
 from app.llm import MODEL               # importing app.llm also loads the API key from .env
 from app.loader import load_chunks
 from app.search import SearchEngine
-from app.tools import TOOLS, calculate_deadline, AGENT_TOP_K
+from app.tools import TOOLS, calculate_deadline, AGENT_TOP_K, days_between
+
 
 DEADLINE_TOOL = next(t for t in TOOLS if t["function"]["name"] == "calculate_deadline")
+DAYS_TOOL = next(t for t in TOOLS if t["function"]["name"] == "days_between")
+
 
 
 def run_loop(label: str, system_prompt: str, user_content: str,
-             toos: list, execute, max_steps: int = 8) -> str:
+             tools: list, execute, max_steps: int = 8) -> str:
     client = OpenAI()
     messages = [
         {"role": "system", "content": system_prompt},
@@ -21,7 +24,7 @@ def run_loop(label: str, system_prompt: str, user_content: str,
         response = client.chat.completions.create(
             model=MODEL,
             messages=messages,
-            tools=toos,
+            tools=tools,
         )
         message = response.choices[0].message
         messages.append(message)
@@ -89,6 +92,9 @@ End your answer with a line starting "SOURCES:" listing every SOURCE title you r
 
 POLICY_PROMPT = f"""You are the policy specialist. You know Medicare Advantage regulations: deadlines, timeframes, coverage and appeal rules.
 Use calculate_deadline for every date calculation; never do date math yourself.
+If the case gives today's date, use days_between to report how many days remain until each deadline.
+Answer only the rules-and-deadlines part of the question; procedures and escalation belong to the workflow specialist.
+
 {SPECIALIST_RULES}"""
 
 REGULATION_SEARCH = search_tool(
@@ -103,10 +109,13 @@ def ask_policy_agent(engine: SearchEngine, case:str, question: str) -> str:
             return search_as_text(engine, args["query"], ["regulation_summary"])
         if name == "calculate_deadline":
             return calculate_deadline(args["start_date"], args["days"])
+        if name == "days_between":
+            return days_between(args["start_date"], args["end_date"])
         return f"Error: unknown tool '{name}'."
     
     user_content = f"CASE:\n{case}\n\nQUESTION FROM THE SUPERVISOR:\n{question}"
-    return run_loop("policy", POLICY_PROMPT, user_content,[REGULATION_SEARCH, DEADLINE_TOOL], execute)
+    return run_loop("policy", POLICY_PROMPT, user_content, [REGULATION_SEARCH, DEADLINE_TOOL, DAYS_TOOL], execute)
+
 
 # ======================================================================
 # 4. Specialist: workflow agent (internal SOPs + documentation guide only)

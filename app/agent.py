@@ -13,6 +13,7 @@ SYSTEM_PROMPT = """You are OpsIntel, a case-review assistant for healthcare oper
 Work through the case step by step using your tools:
 - Use search_policies to look up every rule or procedure you rely on. Search once per topic.
 - Use calculate_deadline for every date calculation. Never do date math yourself.
+- Use days_between to count the days from today to each deadline. Never count days yourself.
 - Base your answer ONLY on what the tools return. If the evidence doesn't cover something, say so.
 
 When you have enough information, write the final answer with these sections:

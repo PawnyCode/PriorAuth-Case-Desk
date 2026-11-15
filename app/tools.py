@@ -1,11 +1,16 @@
 from datetime import date, timedelta
 from app.search import SearchEngine
 
+# measured: top 3 missed the 65-day rule, top 5
 AGENT_TOP_K = 5
 
 def calculate_deadline(start_date: str, days: int) -> str:
     deadline = date.fromisoformat(start_date) + timedelta(days=days)
     return deadline.isoformat()
+
+def days_between(start_date: str, end_date: str) -> str:
+    days = (date.fromisoformat(end_date) - date.fromisoformat(start_date)).days
+    return str(days) 
 
 def search_policies(engine: SearchEngine, query: str, doc_type: str) -> str:
     # Runs OpsIntel's search and returns the evidence as plain text the LLM can read.
@@ -63,8 +68,27 @@ TOOLS = [
                 "additionalProperties": False,
             },
             "strict": True,
-        }
-    }
+        },
+    },
+        {
+        "type": "function",
+        "function": {
+            "name": "days_between",
+            "description": "Count the calendar days from start_date to end_date. "
+                           "Use it to find how many days remain until a deadline (start_date = today). "
+                           "A negative result means the deadline has passed. Never count days yourself.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "start_date": {"type": "string", "description": "Earlier date, YYYY-MM-DD"},
+                    "end_date": {"type": "string", "description": "Later date, YYYY-MM-DD"},
+                },
+                "required": ["start_date", "end_date"],
+                "additionalProperties": False,
+            },
+            "strict": True,
+        },
+    },
 ]
 
 #dispatcher: only run tools we defined
@@ -74,5 +98,7 @@ def run_tool(engine: SearchEngine, name: str, args: dict) -> str:
         return search_policies(engine, args["query"], args["doc_type"])
     if name == "calculate_deadline":
         return calculate_deadline(args["start_date"], args["days"])
+    if name == "days_between":
+        return days_between(args["start_date"], args["end_date"])
     return f"Error: unknown tool {name}"
 

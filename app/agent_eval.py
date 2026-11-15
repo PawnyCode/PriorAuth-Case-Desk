@@ -7,6 +7,8 @@ from app.multi_agent import run_supervisor
 from app.search import SearchEngine
 
 TODAY = "Today's date is 2026-11-13. "
+RUNS = 3   # each case runs this many times, because LLM agents are non-deterministic
+
 
 AGENT_CASES = [
     {
@@ -72,23 +74,26 @@ def check(case: dict, answer: str) -> list[str]:
             problems.append(f"missing source '{title}'")
     return problems
 
-def evaluate(name: str, agent, engine: SearchEngine) -> tuple[int, float]:
+def evaluate(name: str, agent, engine: SearchEngine) -> tuple[dict, float]:
     print(f"\n========== {name} ==========")
-    passed = 0
+    case_passes = {}
     start = time.perf_counter()
 
     for case in AGENT_CASES:
-        print(f"\n--- case: {case['name']} ---")
-        answer = agent(engine, case["case"])
-        problems = check(case, answer)
-        if problems:
-            print(f"FAIL: {case['name']}: {problems}")
-        else:
-            print(f"PASS: {case['name']}")
-            passed += 1
+        case_passes[case["name"]] = 0
+        for run in range(1, RUNS + 1):
+            print(f"\n--- case: {case['name']} (run {run}/{RUNS}) ---")
+            answer = agent(engine, case["case"])
+            problems = check(case, answer)
+            if problems:
+                print(f"FAIL: {case['name']}: {problems}")
+            else:
+                print(f"PASS: {case['name']}")
+                case_passes[case["name"]] += 1
 
     seconds = time.perf_counter() - start
-    return passed, seconds
+    return case_passes, seconds
+
 
 if __name__ == "__main__":
     engine = SearchEngine(load_chunks())
@@ -97,6 +102,11 @@ if __name__ == "__main__":
         "multi-agent": evaluate("multi-agent", run_supervisor, engine),
     }
 
+    total = len(AGENT_CASES) * RUNS
     print("\n========== SUMMARY ==========")
-    for name, (passed, seconds) in results.items():
-        print(f"{name:14} {passed}/{len(AGENT_CASES)} passed   {seconds:.0f}s")
+    for name, (case_passes, seconds) in results.items():
+        passed = sum(case_passes.values())
+        print(f"{name:14} {passed}/{total} passed ({passed / total:.0%})   {seconds / total:.0f}s per case")
+        for case_name, n in case_passes.items():
+            flag = "" if n == RUNS else "  <- flaky" if n > 0 else "  <- always fails"
+            print(f"    {case_name:28} {n}/{RUNS}{flag}")
