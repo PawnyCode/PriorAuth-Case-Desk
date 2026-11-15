@@ -1,3 +1,4 @@
+import logging
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -5,6 +6,9 @@ from typing import Literal
 
 from pydantic import BaseModel
 from app.case_rules import Case, compute_case_facts, parse_escalate, review_case
+from app.observability import start_trace
+
+logger = logging.getLogger("opsintel.queue")
 
 DB_PATH = Path(__file__).resolve().parent.parent / "data" / "review_queue.db"
 
@@ -67,6 +71,11 @@ def list_pending(conn: sqlite3.Connection) -> list[ReviewItem]:
     rows = conn.execute("SELECT * FROM review_queue WHERE status = 'pending' ORDER BY id").fetchall()
     return [_row_to_item(r) for r in rows]
 
+def list_resolved(conn: sqlite3.Connection) -> list[ReviewItem]:
+    rows = conn.execute("SELECT * FROM review_queue WHERE status != 'pending' ORDER BY id").fetchall()
+    return [_row_to_item(r) for r in rows]
+
+
 
 def get_item(conn: sqlite3.Connection, item_id: int) -> ReviewItem | None:
     row = conn.execute("SELECT * FROM review_queue WHERE id = ?", (item_id,)).fetchone()
@@ -89,12 +98,15 @@ def resolve(conn: sqlite3.Connection, item_id: int, decision: Status, reviewer: 
     conn.commit()
     if cursor.rowcount == 0:
         raise ValueError(f"Item {item_id} does not exist or was already resolved.")
+    logger.info("case_resolved", extra={"fields": {"item_id": item_id, "decision": decision}})
 
 def process_case(engine, case: Case, agent, conn: sqlite3.Connection) -> tuple[str, int | None]:
     # Runs the full pipeline. Escalated (or unclear) cases go to the human review queue.
+    start_trace()                            # every log line for this case gets the same trace_id
     answer = review_case(engine, case, agent)
     decision = parse_escalate(answer)
     if decision is False:                    # only a clear "no" skips human review
+        logger.info("case_routine")
         return answer, None
 
     facts = compute_case_facts(case)
@@ -104,5 +116,7 @@ def process_case(engine, case: Case, agent, conn: sqlite3.Connection) -> tuple[s
         reason = "The agent's answer had no clear escalation decision."
     else:
         reason = "The agent recommended escalation."
-    return answer, add_to_queue(conn, case, answer, reason)
+    item_id = add_to_queue(conn, case, answer, reason)
+    logger.info("case_queued", extra={"fields": {"item_id": item_id, "rules_fired": len(facts.rules_fired)}})
+    return answer, item_id
 

@@ -1,8 +1,6 @@
-import json
-
-from openai import OpenAI
-from app.llm import MODEL               # importing app.llm also loads the API key from .env
+from app.agent_loop import run_loop    # the ONE shared agent loop (with logging)
 from app.loader import load_chunks
+from app.observability import setup_logging
 from app.search import SearchEngine
 from app.tools import TOOLS, calculate_deadline, AGENT_TOP_K, days_between
 
@@ -10,35 +8,6 @@ from app.tools import TOOLS, calculate_deadline, AGENT_TOP_K, days_between
 DEADLINE_TOOL = next(t for t in TOOLS if t["function"]["name"] == "calculate_deadline")
 DAYS_TOOL = next(t for t in TOOLS if t["function"]["name"] == "days_between")
 
-
-
-def run_loop(label: str, system_prompt: str, user_content: str,
-             tools: list, execute, max_steps: int = 8) -> str:
-    client = OpenAI()
-    messages = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": user_content},
-    ]
-
-    for step in range(1, max_steps + 1):
-        response = client.chat.completions.create(
-            model=MODEL,
-            messages=messages,
-            tools=tools,
-        )
-        message = response.choices[0].message
-        messages.append(message)
-
-        if not message.tool_calls:
-            return message.content
-
-        for call in message.tool_calls:
-            args = json.loads(call.function.arguments)
-            print(f"  step {step}: {call.function.name} {args}")
-            result = execute(call.function.name, args)
-            messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
-
-    return f"The {label} agent reached its step limit without finishing. Escalate this case to a human reviewer."
 
 def search_as_text(engine: SearchEngine, query: str, doc_types: list[str]) -> str:
     results = engine.search(query, top_k=AGENT_TOP_K, doc_types=doc_types)
@@ -176,6 +145,7 @@ def run_supervisor(engine: SearchEngine, case: str) -> str:
     return run_loop("supervisor", SUPERVISOR_PROMPT, case, SUPERVISOR_TOOLS, execute, max_steps=6)
 
 if __name__ == "__main__":
+    setup_logging()
     engine = SearchEngine(load_chunks())
     case = (
         "Denial notice dated 2026-10-02 for a lumbar spine MRI. "

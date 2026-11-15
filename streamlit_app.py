@@ -8,8 +8,12 @@ from app.llm import generate_answer, rewrite_query
 from app.loader import load_chunks
 from app.review_queue import connect, list_pending, process_case, resolve
 from app.search import SearchEngine
+from app.case_memory import find_similar_decisions
+from app.observability import setup_logging
+
 
 st.set_page_config(page_title="OpsIntel", page_icon="🩺", layout="wide")
+setup_logging()
 
 
 @st.cache_resource
@@ -61,6 +65,17 @@ def page_ask(engine):
             st.write(f"{r.rank}. {r.chunk.citation}  (score {r.score:.2f})")
 
 
+def show_similar_decisions(engine, conn, case):
+    similar = find_similar_decisions(engine.embeddings.model, conn, case)
+    if not similar:
+        return
+    st.markdown("**🧠 Similar past decisions** (for context only; policy still comes from the documents):")
+    for d in similar:
+        icon = "✅" if d.status == "approved" else "❌"
+        st.info(f"{icon} #{d.item_id} · {d.service}: {d.denial_reason} · **{d.status}** by {d.reviewer} "
+                f"(similarity {d.similarity})\n\nNote: {d.reviewer_note or '(none)'}")
+
+
 # ---------- Page 2: review a denial case (Phase 4 agent + Phase 5 queue) ----------
 def page_review_case(engine, conn):
     st.subheader("Review a denial case")
@@ -90,9 +105,12 @@ def page_review_case(engine, conn):
         st.warning(f"⚠️ Escalated: sent to the review queue as item #{item_id}.")
     st.markdown(answer)
 
+    show_similar_decisions(engine, conn, case)
+
+
 
 # ---------- Page 3: the human review queue ----------
-def page_queue(conn):
+def page_queue(engine, conn):
     pending = list_pending(conn)
     st.subheader(f"Review queue ({len(pending)} pending)")
     st.caption("Approve = the agent's plan is correct, proceed. Reject = the plan is wrong, handle manually.")
@@ -109,6 +127,8 @@ def page_queue(conn):
                 st.write(f"**Details:** {c.details}")
             st.markdown("**Agent's answer:**")
             st.markdown(item.agent_answer)
+            show_similar_decisions(engine, conn, c)
+
 
             reviewer = st.text_input("Your name", key=f"reviewer_{item.id}")
             note = st.text_area("Decision note", key=f"note_{item.id}")
@@ -141,4 +161,4 @@ if page == "Ask a question":
 elif page == "Review a case":
     page_review_case(engine, conn)
 else:
-    page_queue(conn)
+    page_queue(engine, conn)

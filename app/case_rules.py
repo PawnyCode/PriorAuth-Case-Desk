@@ -1,8 +1,11 @@
+import logging
 import re
 from datetime import date, timedelta
 
 from pydantic import BaseModel
 from app.search import SearchEngine
+
+logger = logging.getLogger("opsintel.rules")
 
 RECONSIDERATION_DAYS = 65
 URGENT_WINDOW_DAYS = 10
@@ -69,7 +72,7 @@ def enforce_escalation(answer: str, facts: CaseFacts) -> str:
         return answer
 
     reason = " ".join(facts.rules_fired)
-    print(f"  GUARDRAIL: forced ESCALATE yes ({reason})")
+    logger.warning("guardrail_override", extra={"fields": {"rules_fired": len(facts.rules_fired)}})
     override = f"ESCALATE: yes [GUARDRAIL: {reason} The agent had answered:]"
 
     if parse_escalate(answer) is None:          # no ESCALATE line at all

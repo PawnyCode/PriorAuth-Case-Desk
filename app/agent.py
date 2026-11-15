@@ -1,9 +1,6 @@
-import json
-
-from openai import OpenAI
-
-from app.llm import MODEL               # importing app.llm also loads the API key from .env
+from app.agent_loop import run_loop
 from app.loader import load_chunks
+from app.observability import setup_logging
 from app.search import SearchEngine
 from app.tools import TOOLS, run_tool
 
@@ -25,37 +22,14 @@ SOURCES: the SOURCE titles you relied on"""
 
 
 def run_agent(engine: SearchEngine, case: str, max_steps: int = 8) -> str:
-    client = OpenAI()
-    messages = [                                                   # PLURAL: the whole conversation
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": case},
-    ]
+    def execute(name: str, args: dict) -> str:
+        return run_tool(engine, name, args)
 
-    for step in range(1, max_steps + 1):
-        response = client.chat.completions.create(
-            model=MODEL,
-            messages=messages,
-            tools=TOOLS,
-        )
-        message = response.choices[0].message                     # SINGULAR: the LLM's reply (was missing)
-        messages.append(message)                                   # keep it in the history (was missing)
-
-        # No tool requests means the agent is finished.
-        if not message.tool_calls:
-            return message.content
-
-        # Otherwise run every tool it asked for, and add each result to the history.
-        for call in message.tool_calls:
-            args = json.loads(call.function.arguments)
-            print(f"  step {step}: {call.function.name} {args}")  # watch the agent think (was missing)
-            result = run_tool(engine, call.function.name, args)
-            messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
-
-    # Guardrail: never loop forever. Fail safe and hand off to a human.
-    return "The agent reached its step limit without finishing. Escalate this case to a human reviewer."
+    return run_loop("single", SYSTEM_PROMPT, case, TOOLS, execute, max_steps)
 
 
 if __name__ == "__main__":
+    setup_logging()
     engine = SearchEngine(load_chunks())
     case = (
         "Denial notice dated 2026-10-02 for a lumbar spine MRI. "

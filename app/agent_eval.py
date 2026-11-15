@@ -6,6 +6,7 @@ from app.loader import load_chunks
 from app.multi_agent import run_supervisor
 from app.search import SearchEngine
 from app.case_rules import Case, parse_escalate, review_case
+from app.observability import setup_logging, start_trace
 
 
 TODAY = "2026-11-13"
@@ -78,6 +79,7 @@ def evaluate(name: str, agent, engine: SearchEngine) -> tuple[dict, float]:
         case_passes[case["name"]] = 0
         for run in range(1, RUNS + 1):
             print(f"\n--- case: {case['name']} (run {run}/{RUNS}) ---")
+            start_trace()                     # one trace_id per eval run, so each run's logs group together
             answer = review_case(engine, case["case"], agent)
             problems = check(case, answer)
             if problems:
@@ -91,6 +93,7 @@ def evaluate(name: str, agent, engine: SearchEngine) -> tuple[dict, float]:
 
 
 if __name__ == "__main__":
+    setup_logging()
     engine = SearchEngine(load_chunks())
     results = {
         "single agent": evaluate("single agent", run_agent, engine),

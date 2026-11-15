@@ -4,3 +4,4 @@ __pycache__/
 scratch.py
 .pytest_cache/
 data/*.db
+logs/
