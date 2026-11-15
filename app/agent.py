@@ -11,6 +11,7 @@ from app.tools import TOOLS, run_tool
 SYSTEM_PROMPT = """You are OpsIntel, a case-review assistant for healthcare operations staff handling Medicare Advantage prior-authorization denials.
 
 Work through the case step by step using your tools:
+- If the case lists VERIFIED FACTS, use them exactly as given. Do not recalculate them.
 - Use search_policies to look up every rule or procedure you rely on. Search once per topic.
 - Use calculate_deadline for every date calculation. Never do date math yourself.
 - Use days_between to count the days from today to each deadline. Never count days yourself.

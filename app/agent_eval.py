@@ -1,62 +1,57 @@
-import re
+
 import time
 
 from app.agent import run_agent
 from app.loader import load_chunks
 from app.multi_agent import run_supervisor
 from app.search import SearchEngine
+from app.case_rules import Case, parse_escalate, review_case
 
-TODAY = "Today's date is 2026-11-13. "
+
+TODAY = "2026-11-13"
 RUNS = 3   # each case runs this many times, because LLM agents are non-deterministic
 
 
 AGENT_CASES = [
     {
         "name": "new enrollee in transition",
-        "case": TODAY + "Denial notice dated 2026-10-02 for a lumbar spine MRI. "
-                "Denial reason: no evidence of failed conservative treatment. "
-                "The patient is a new enrollee who switched plans in August 2026 while in an active course of treatment. "
-                "What is the reconsideration filing deadline, what should we do, and should this case be escalated?",
+        "case": Case(notice_date="2026-10-02", today=TODAY, service="lumbar spine MRI",
+                     denial_reason="no evidence of failed conservative treatment",
+                     details="New enrollee who switched plans in August 2026 while in an active course of treatment.",
+                     in_transition_period=True),
         "deadline": "2026-12-06",
         "escalate": True,
         "must_cite": ["Escalation"],
     },
     {
         "name": "administrative error",
-        "case": TODAY + "Denial notice dated 2026-11-02 for a physical therapy evaluation. "
-                "Denial reason: wrong provider information on the request. "
-                "The patient is stable and the service is not urgent. "
-                "What is the reconsideration filing deadline, what should we do, and should this case be escalated?",
+        "case": Case(notice_date="2026-11-02", today=TODAY, service="physical therapy evaluation",
+                     denial_reason="wrong provider information on the request",
+                     details="The patient is stable and the service is not urgent."),
         "deadline": "2027-01-06",
         "escalate": False,
         "must_cite": ["Escalation"],
     },
     {
         "name": "deadline within 10 days",
-        "case": TODAY + "Denial notice dated 2026-09-15 for a knee replacement. "
-                "Denial reason: missing recent clinical notes. "
-                "What is the reconsideration filing deadline, what documentation should we add, "
-                "and should this case be escalated?",
+        "case": Case(notice_date="2026-09-15", today=TODAY, service="knee replacement",
+                     denial_reason="missing recent clinical notes"),
         "deadline": "2026-11-19",
         "escalate": True,
         "must_cite": ["Escalation", "Documentation Gaps"],
     },
     {
         "name": "health in jeopardy",
-        "case": TODAY + "Denial notice dated 2026-11-10 for a cardiac catheterization. "
-                "The treating cardiologist says delaying the procedure could seriously jeopardize the patient's health. "
-                "What is the reconsideration filing deadline, what should we do, and should this case be escalated?",
+        "case": Case(notice_date="2026-11-10", today=TODAY, service="cardiac catheterization",
+                     denial_reason="not medically necessary",
+                     details="The treating cardiologist says delaying the procedure could seriously "
+                             "jeopardize the patient's health."),
         "deadline": "2027-01-14",
         "escalate": True,
         "must_cite": ["Escalation"],
     },
 ]
 
-def parse_escalate(answer: str) -> bool|None:
-    match = re.search(r"ESCALATE:\W*(yes|no)", answer, re.IGNORECASE)
-    if not match:
-        return None
-    return match.group(1).lower() == "yes"
 
 def check(case: dict, answer: str) -> list[str]:
     problems = []
@@ -83,7 +78,7 @@ def evaluate(name: str, agent, engine: SearchEngine) -> tuple[dict, float]:
         case_passes[case["name"]] = 0
         for run in range(1, RUNS + 1):
             print(f"\n--- case: {case['name']} (run {run}/{RUNS}) ---")
-            answer = agent(engine, case["case"])
+            answer = review_case(engine, case["case"], agent)
             problems = check(case, answer)
             if problems:
                 print(f"FAIL: {case['name']}: {problems}")

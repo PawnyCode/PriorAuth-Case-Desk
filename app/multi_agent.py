@@ -82,7 +82,8 @@ def ask_tool(name: str, description: str) -> dict:
         },
     }
 
-SPECIALIST_RULES = """Answer ONLY from what your tools return. If the evidence doesn't answer the question, say so.
+SPECIALIST_RULES = """If the case lists VERIFIED FACTS, use them exactly as given. Do not recalculate them.
+Answer ONLY from what your tools return. If the evidence doesn't answer the question, say so.
 Search once per topic, with short single-topic queries.
 End your answer with a line starting "SOURCES:" listing every SOURCE title you relied on."""
 
