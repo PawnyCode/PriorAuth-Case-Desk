@@ -1,4 +1,10 @@
-from app.tokenizer import singular, tokenize
+from app.loader import load_chunks
+from app.tokenizer import tokenize
+from app.bm25 import BM25Index
 
-print(singular("hours"), singular("policies"), singular("process"), singular("status"))
-print(tokenize("How many HOURS for Part B Drugs?"))
+chunks = load_chunks()
+index = BM25Index([tokenize(c.text) for c in chunks])
+
+query = "What documentation issues often lead to denials?"
+for s, i in index.search(tokenize(query), top_k=5):
+    print(round(s, 2), chunks[i].citation)
