@@ -1,8 +1,4 @@
-from app.loader import load_chunks
+from app.tokenizer import singular, tokenize
 
-chunks = load_chunks()
-print(len(chunks))
-
-for chunk in chunks:
-    if "72 hours" in chunk.text:
-        print(chunk.citation)
+print(singular("hours"), singular("policies"), singular("process"), singular("status"))
+print(tokenize("How many HOURS for Part B Drugs?"))
