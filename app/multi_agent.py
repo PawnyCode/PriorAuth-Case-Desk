@@ -4,7 +4,7 @@ from openai import OpenAI
 from app.llm import MODEL               # importing app.llm also loads the API key from .env
 from app.loader import load_chunks
 from app.search import SearchEngine
-from app.tools import TOOLS, calculate_deadline
+from app.tools import TOOLS, calculate_deadline, AGENT_TOP_K
 
 DEADLINE_TOOL = next(t for t in TOOLS if t["function"]["name"] == "calculate_deadline")
 
@@ -38,7 +38,7 @@ def run_loop(label: str, system_prompt: str, user_content: str,
     return f"The {label} agent reached its step limit without finishing. Escalate this case to a human reviewer."
 
 def search_as_text(engine: SearchEngine, query: str, doc_types: list[str]) -> str:
-    results = engine.search(query, top_k=3, doc_types=doc_types)
+    results = engine.search(query, top_k=AGENT_TOP_K, doc_types=doc_types)
     if not results:
         return "No matching evidence found."
 
@@ -97,15 +97,16 @@ REGULATION_SEARCH = search_tool(
     "'reconsideration' for a first-level appeal, 'prior authorization', 'expedited'.",
 )
 
-def ask_policy_agent(engine: SearchEngine, question: str) -> str:
+def ask_policy_agent(engine: SearchEngine, case:str, question: str) -> str:
     def execute(name: str, args: dict) -> str:
         if name == "search_regulations":
             return search_as_text(engine, args["query"], ["regulation_summary"])
         if name == "calculate_deadline":
             return calculate_deadline(args["start_date"], args["days"])
         return f"Error: unknown tool '{name}'."
-
-    return run_loop("policy", POLICY_PROMPT, question, [REGULATION_SEARCH, DEADLINE_TOOL], execute)
+    
+    user_content = f"CASE:\n{case}\n\nQUESTION FROM THE SUPERVISOR:\n{question}"
+    return run_loop("policy", POLICY_PROMPT, user_content,[REGULATION_SEARCH, DEADLINE_TOOL], execute)
 
 # ======================================================================
 # 4. Specialist: workflow agent (internal SOPs + documentation guide only)
@@ -121,13 +122,14 @@ PROCEDURE_SEARCH = search_tool(
 )
 
 
-def ask_workflow_agent(engine: SearchEngine, question: str) -> str:
+def ask_workflow_agent(engine: SearchEngine, case: str, question: str) -> str:
     def execute(name: str, args: dict) -> str:
         if name == "search_procedures":
             return search_as_text(engine, args["query"], ["sop", "operational_guide"])
         return f"Error: unknown tool '{name}'."
 
-    return run_loop("workflow", WORKFLOW_PROMPT, question, [PROCEDURE_SEARCH], execute)
+    user_content = f"CASE:\n{case}\n\nQUESTION FROM THE SUPERVISOR:\n{question}"
+    return run_loop("workflow", WORKFLOW_PROMPT,user_content, [PROCEDURE_SEARCH], execute)
 
 # ======================================================================
 # 5. The supervisor
@@ -156,13 +158,12 @@ SUPERVISOR_TOOLS = [
 def run_supervisor(engine: SearchEngine, case: str) -> str:
     def execute(name: str, args: dict) -> str:
         if name == "ask_policy_agent":
-            return ask_policy_agent(engine, args["question"])
+            return ask_policy_agent(engine, case, args["question"])
         if name == "ask_workflow_agent":
-            return ask_workflow_agent(engine, args["question"])
+            return ask_workflow_agent(engine, case, args["question"])
         return f"Error: unknown tool '{name}'."
 
     return run_loop("supervisor", SUPERVISOR_PROMPT, case, SUPERVISOR_TOOLS, execute, max_steps=6)
-
 
 if __name__ == "__main__":
     engine = SearchEngine(load_chunks())

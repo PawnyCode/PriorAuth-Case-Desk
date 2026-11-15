@@ -1,6 +1,8 @@
 from datetime import date, timedelta
 from app.search import SearchEngine
 
+AGENT_TOP_K = 5
+
 def calculate_deadline(start_date: str, days: int) -> str:
     deadline = date.fromisoformat(start_date) + timedelta(days=days)
     return deadline.isoformat()
@@ -8,7 +10,7 @@ def calculate_deadline(start_date: str, days: int) -> str:
 def search_policies(engine: SearchEngine, query: str, doc_type: str) -> str:
     # Runs OpsIntel's search and returns the evidence as plain text the LLM can read.
     doc_types = None if doc_type == "all" else [doc_type]
-    results = engine.search(query, top_k=3, doc_types=doc_types)
+    results = engine.search(query, top_k=AGENT_TOP_K, doc_types=doc_types)
     if not results:
         return "No matching evidence found."
 
