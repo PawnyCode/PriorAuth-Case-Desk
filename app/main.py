@@ -1,4 +1,4 @@
-from app.llm import generate_answer
+from app.llm import generate_answer, rewrite_query
 from app.loader import load_chunks
 from app.search import SearchEngine
 
@@ -12,7 +12,9 @@ def main():
         if not question:
             break
 
-        results = engine.search(question)
+        rewrites = rewrite_query(question)
+        print(f"(searching also for: {rewrites})")
+        results = engine.search(question, extra_queries=rewrites)
         answer = generate_answer(question, results)
 
         print(f"\nANSWER: {answer.answer}")

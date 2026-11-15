@@ -1,6 +1,7 @@
 from app.loader import load_chunks
 from app.search import SearchEngine
 from app.tokenizer import tokenize
+from app.llm import rewrite_query
 
 # (question, the chunk that should be found)
 GOLDEN_SET = [
@@ -73,10 +74,15 @@ def main():
     def hybrid_reranked(q):
         return [r.chunk.chunk_id for r in engine.search(q, top_k=10)]
 
+    def hybrid_reranked_rewrite(q):
+        return [r.chunk.chunk_id for r in engine.search(q, top_k=10, extra_queries=rewrite_query(q))]
+
     evaluate("BM25", bm25_only)
     evaluate("EMBEDDINGS", embeddings_only)
     evaluate("HYBRID", hybrid)
     evaluate("HYBRID + RERANKER", hybrid_reranked)
+    evaluate("HYBRID + RERANKER + REWRITE", hybrid_reranked_rewrite)
+    
 
 
 

@@ -3,11 +3,10 @@ from pydantic import BaseModel
 from app.bm25 import BM25Index
 from app.document import Chunk
 from app.embeddings import EmbeddingIndex
+from app.evidence import extract_evidence
 from app.hybrid import reciprocal_rank_fusion
 from app.reranker import Reranker
 from app.tokenizer import tokenize
-from app.evidence import extract_evidence
-
 
 
 class SearchResult(BaseModel):
@@ -15,7 +14,6 @@ class SearchResult(BaseModel):
     score: float
     chunk: Chunk
     evidence: list[str] = []
-
 
 
 class SearchEngine:
@@ -29,30 +27,42 @@ class SearchEngine:
         self.reranker = Reranker()                                   # precise re-scoring
 
     def search(self, query: str, top_k: int = 3, rerank: bool = True,
-               doc_types: list[str] | None = None) -> list[SearchResult]:
+               doc_types: list[str] | None = None,
+               extra_queries: list[str] | None = None) -> list[SearchResult]:
         # Metadata filter: which chunk positions may be searched? None = all of them.
         allowed = None
         if doc_types is not None:
             allowed = {i for i, c in enumerate(self.chunks) if c.doc_type in doc_types}
 
-        # STAGE 1a: each retriever proposes its top 10 candidates.
-        bm25_results = self.bm25.search(tokenize(query), top_k=10, allowed=allowed)
+        # The original question plus any rewritten versions of it.
+        all_queries = [query] + (extra_queries or [])
 
-        embedding_results = []
-        for score, i in self.embeddings.search(query, top_k=10, allowed=allowed):
-            if score >= self.min_embedding_score:      # drop weak "junk" matches
-                embedding_results.append((score, i))
+        # STAGE 1: every query version proposes candidates from both retrievers.
+        candidate_lists = []
+        for q in all_queries:
+            candidate_lists.append(self.bm25.search(tokenize(q), top_k=10, allowed=allowed))
 
-        # STAGE 1b: merge both lists by rank -> up to 20 candidates.
-        candidates = reciprocal_rank_fusion([bm25_results, embedding_results])
+            embedding_results = []
+            for score, i in self.embeddings.search(q, top_k=10, allowed=allowed):
+                if score >= self.min_embedding_score:      # drop weak "junk" matches
+                    embedding_results.append((score, i))
+            candidate_lists.append(embedding_results)
 
-        # STAGE 2: the reranker reads (question, candidate) pairs and re-orders them.
+        candidates = reciprocal_rank_fusion(candidate_lists)
+
+        # STAGE 2: rerank. Each candidate keeps its BEST score across all query versions,
+        # so a rewrite like "reconsideration" can rescue a question that said "appeal".
         if rerank and candidates:
             candidate_texts = [self.texts[i] for _, i in candidates]
+            best = [float("-inf")] * len(candidates)
+            for q in all_queries:
+                for score, j in self.reranker.rerank(q, candidate_texts):
+                    best[j] = max(best[j], score)
+
             reranked = []
-            for score, j in self.reranker.rerank(query, candidate_texts):
-                chunk_position = candidates[j][1]       # j = position in candidates -> real chunk position
-                reranked.append((score, chunk_position))
+            for j in range(len(candidates)):
+                reranked.append((best[j], candidates[j][1]))   # (best score, real chunk position)
+            reranked.sort(reverse=True)
             candidates = reranked
 
         # Keep the best top_k, and pull the evidence sentences out of each.

@@ -1,6 +1,6 @@
 from pathlib import Path
 from typing import Literal
-
+import openai
 from dotenv import load_dotenv
 from openai import OpenAI
 from pydantic import BaseModel
@@ -75,4 +75,38 @@ def generate_answer(question: str, results: list[SearchResult]) -> GroundedAnswe
             escalation_reason="The model did not return a valid answer.",
         )
     return parsed
-    
+
+class SearchQueries(BaseModel):
+    queries: list[str]
+
+
+REWRITE_PROMPT = """You turn questions from healthcare operations staff into search queries for a library of Medicare Advantage policy documents and internal SOPs.
+
+Write 1 to 3 short search queries that use the terminology these documents use. Staff often use everyday words; translate them, for example:
+- an "appeal" of a plan's denial -> "reconsideration" (the first level of appeal)
+- "prior auth" or "PA" -> "prior authorization"
+- "fast-track" or "urgent" -> "expedited"
+- "the doctor" -> "treating physician"
+Keep the original meaning. Do not answer the question."""
+
+
+def rewrite_query(question: str) -> list[str]:
+    # Returns extra search queries in the documents' vocabulary.
+    # If anything goes wrong, return [] so search still runs with the original question.
+    try:
+        client = OpenAI()
+        response = client.chat.completions.parse(
+            model=MODEL,
+            messages=[
+                {"role": "system", "content": REWRITE_PROMPT},
+                {"role": "user", "content": question},
+            ],
+            response_format=SearchQueries,
+        )
+    except openai.APIError:
+        return []
+
+    parsed = response.choices[0].message.parsed
+    if parsed is None:
+        return []
+    return parsed.queries[:3]          # never more than 3, even if the model writes more
