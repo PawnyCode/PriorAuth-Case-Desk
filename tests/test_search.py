@@ -24,7 +24,7 @@ def test_expected_section_in_top_3(question, expected_id):
     assert expected_id in top_ids(question)
 
 
-@pytest.mark.xfail(reason="BM25 can't match 'timelines' to 'timeframes' - fix in Phase 2 with embeddings")
+
 def test_synonym_timelines_vs_timeframes():
     expected = "ma_organization_determinations#standard-prior-authorization-decision-timeframe"
     assert expected in top_ids("What are the timelines for prior-authorization decisions?")

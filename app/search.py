@@ -2,6 +2,9 @@ from pydantic import BaseModel
 
 from app.bm25 import BM25Index
 from app.document import Chunk
+from app.embeddings import EmbeddingIndex
+from app.hybrid import reciprocal_rank_fusion
+from app.reranker import Reranker
 from app.tokenizer import tokenize
 
 
@@ -12,15 +15,38 @@ class SearchResult(BaseModel):
 
 
 class SearchEngine:
-    def __init__(self, chunks: list[Chunk]):
+    def __init__(self, chunks: list[Chunk], min_embedding_score: float = 0.3):
         self.chunks = chunks
-        # Search the heading too, not just the text.
-        all_tokens = [tokenize(c.section + " " + c.text) for c in chunks]
-        self.index = BM25Index(all_tokens)                          # blank 1
+        self.min_embedding_score = min_embedding_score
 
-    def search(self, query: str, top_k: int = 3) -> list[SearchResult]:
-        query_tokens = tokenize(query)                            # blank 2
+        self.texts = [c.section + " " + c.text for c in chunks]
+        self.bm25 = BM25Index([tokenize(t) for t in self.texts])    # keyword index
+        self.embeddings = EmbeddingIndex(self.texts)                 # meaning index
+        self.reranker = Reranker()                                   # precise re-scoring
+
+    def search(self, query: str, top_k: int = 3, rerank: bool = True) -> list[SearchResult]:
+        # STAGE 1a: each retriever proposes its top 10 candidates.
+        bm25_results = self.bm25.search(tokenize(query), top_k=10)
+
+        embedding_results = []
+        for score, i in self.embeddings.search(query, top_k=10):
+            if score >= self.min_embedding_score:      # drop weak "junk" matches
+                embedding_results.append((score, i))
+
+        # STAGE 1b: merge both lists by rank -> up to 20 candidates.
+        candidates = reciprocal_rank_fusion([bm25_results, embedding_results])
+
+        # STAGE 2: the reranker reads (question, candidate) pairs and re-orders them.
+        if rerank and candidates:
+            candidate_texts = [self.texts[i] for score, i in candidates]
+            reranked = []
+            for score, j in self.reranker.rerank(query, candidate_texts):
+                chunk_position = candidates[j][1]       # j = position in candidates -> real chunk position
+                reranked.append((score, chunk_position))
+            candidates = reranked
+
+        # Keep the best top_k.
         results = []
-        for rank, (score, i) in enumerate(self.index.search(query_tokens, top_k), start=1):
-            results.append(SearchResult(rank=rank, score=score, chunk=self.chunks[i]))  # blank 3
+        for rank, (score, i) in enumerate(candidates[:top_k], start=1):
+            results.append(SearchResult(rank=rank, score=score, chunk=self.chunks[i]))
         return results
