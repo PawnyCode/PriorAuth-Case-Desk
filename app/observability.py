@@ -3,8 +3,9 @@ import logging
 import uuid
 from contextvars import ContextVar
 from pathlib import Path
+from app.config import settings
 
-LOG_DIR = Path(__file__).resolve().parent.parent / "logs"
+LOG_DIR = settings.log_dir
 trace_id: ContextVar[str] = ContextVar("trace_id", default="-")
 
 

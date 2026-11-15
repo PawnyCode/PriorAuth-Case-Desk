@@ -4,9 +4,10 @@ from pydantic import BaseModel
 from sentence_transformers.util import cos_sim
 
 from app.case_rules import Case
+from app.config import settings
 from app.review_queue import list_resolved
 
-MIN_SIMILARITY = 0.6
+MIN_SIMILARITY = settings.min_similarity
 
 class PastDecision(BaseModel):
     item_id: int

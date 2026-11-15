@@ -1,8 +1,9 @@
 from datetime import date, timedelta
-from app.search import SearchEngine
 
+from app.config import settings
+from app.search import SearchEngine
 # measured: top 3 missed the 65-day rule, top 5
-AGENT_TOP_K = 5
+AGENT_TOP_K = settings.agent_top_k
 
 def calculate_deadline(start_date: str, days: int) -> str:
     deadline = date.fromisoformat(start_date) + timedelta(days=days)

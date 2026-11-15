@@ -7,10 +7,11 @@ from typing import Literal
 from pydantic import BaseModel
 from app.case_rules import Case, compute_case_facts, parse_escalate, review_case
 from app.observability import start_trace
+from app.config import settings
 
 logger = logging.getLogger("opsintel.queue")
 
-DB_PATH = Path(__file__).resolve().parent.parent / "data" / "review_queue.db"
+DB_PATH = settings.db_path
 
 Status = Literal["pending", "approved", "rejected"]
 

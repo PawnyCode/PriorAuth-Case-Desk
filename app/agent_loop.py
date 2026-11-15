@@ -2,16 +2,15 @@ import json
 import logging
 import time
 
-from openai import OpenAI
 
-from app.llm import MODEL
+from app.llm import MODEL, get_client
 
 logger = logging.getLogger("opsintel.agent")
 
 
 def run_loop(label: str, system_prompt: str, user_content: str,
              tools: list, execute, max_steps: int = 8) -> str:
-    client = OpenAI()
+    client = get_client()
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_content},

@@ -1,17 +1,19 @@
 from pathlib import Path
 from typing import Literal
 import openai
-from dotenv import load_dotenv
+from app.config import settings
 from openai import OpenAI
 from pydantic import BaseModel
 
 from app.search import SearchResult
 
-MODEL = "gpt-4.1-mini"
+MODEL = settings.llm_model
 
-# Load the API key from OpsIntel/.env, found relative to THIS file
-# (same idea as CORPUS_DIR), so it works no matter where you run from.
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+def get_client() -> OpenAI:
+    # The ONE place an OpenAI client is created. Fails with a clear message if the key is missing.
+    if settings.openai_api_key is None:
+        raise RuntimeError("OPENAI_API_KEY is not set. Put it in .env (local) or in the environment (Docker/Azure).")
+    return OpenAI(api_key=settings.openai_api_key.get_secret_value())
 
 
 class GroundedAnswer(BaseModel):
@@ -55,7 +57,7 @@ def generate_answer(question: str, results: list[SearchResult]) -> GroundedAnswe
             escalation_reason="No relevant evidence was found.",
         )
 
-    client = OpenAI()
+    client = get_client()
     response = client.chat.completions.parse(
         model=MODEL,
         messages=[
@@ -97,7 +99,7 @@ def rewrite_query(question: str) -> list[str]:
     # Returns extra search queries in the documents' vocabulary.
     # If anything goes wrong, return [] so search still runs with the original question.
     try:
-        client = OpenAI()
+        client = get_client()
         response = client.chat.completions.parse(
             model=MODEL,
             messages=[
