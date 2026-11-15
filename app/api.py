@@ -30,6 +30,14 @@ def get_conn():
     finally:
         conn.close()
 
+def get_engine():
+    return resources["engine"]
+
+def get_agent():
+    return run_agent
+
+
+
 class CaseRequest(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
@@ -58,9 +66,9 @@ def health():
     return {"status": "ok"}
 
 @app.post("/cases", response_model=CaseResponse)
-def review(req: CaseRequest, conn=Depends(get_conn)):
+def review(req: CaseRequest, conn=Depends(get_conn), engine=Depends(get_engine), agent=Depends(get_agent)):
     case = Case(**req.model_dump(), today=date.today())
-    answer, item_id = process_case(resources["engine"], case, run_agent, conn)
+    answer, item_id = process_case(engine, case, agent, conn)
     return CaseResponse(trace_id=trace_id.get(), escalated=item_id is not None,
                         item_id=item_id, answer=answer)
 
