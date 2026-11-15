@@ -1,32 +1,37 @@
+from datetime import date
+
 import streamlit as st
 
+from app.agent import run_agent
+from app.case_rules import Case
 from app.llm import generate_answer, rewrite_query
 from app.loader import load_chunks
+from app.review_queue import connect, list_pending, process_case, resolve
 from app.search import SearchEngine
 
-st.set_page_config(page_title="OpsIntel", page_icon=":🩺:", layout="wide")
+st.set_page_config(page_title="OpsIntel", page_icon="🩺", layout="wide")
+
 
 @st.cache_resource
 def get_search_engine():
     return SearchEngine(load_chunks())
 
+
 FILTERS = {
-    'All documents': None,
-    'Regulations only': ['regulation_summary'],
-    'SOPs only': ['sop'],
+    "All documents": None,
+    "Regulations only": ["regulation_summary"],
+    "SOPs only": ["sop"],
 }
-choice = st.sidebar.radio("Search in", list(FILTERS.keys()))
 
-# ---------- Header ----------
-st.title("🩺 OpsIntel")
-st.caption("Evidence-grounded answers for Medicare Advantage prior-authorization denials")
 
-engine = get_search_engine()
-question = st.text_input("Ask a question",
-                         placeholder="How many days does a member have to file an appeal?")
+# ---------- Page 1: ask a policy question (Phase 3) ----------
+def page_ask(engine):
+    choice = st.sidebar.radio("Search in", list(FILTERS.keys()))
+    question = st.text_input("Ask a question",
+                             placeholder="How many days does a member have to file an appeal?")
+    if not question:
+        return
 
-# ---------- Answer ----------
-if question:
     with st.spinner("Searching the policies and writing an answer..."):
         rewrites = rewrite_query(question)
         results = engine.search(question, top_k=5, doc_types=FILTERS[choice], extra_queries=rewrites)
@@ -37,7 +42,6 @@ if question:
 
     st.subheader("Answer")
     st.write(answer.answer)
-
     badge = {"high": "🟢", "medium": "🟡", "low": "🔴"}[answer.confidence]
     st.caption(f"{badge} Confidence: {answer.confidence}")
 
@@ -51,9 +55,90 @@ if question:
                 for sentence in r.evidence:
                     st.markdown(f"> {sentence}")
 
-    # ---------- Behind the scenes (great for demos) ----------
     with st.expander("How OpsIntel searched"):
         st.write("**Also searched for:**", rewrites)
-        st.write("**Top results after reranking:**")
         for r in results:
             st.write(f"{r.rank}. {r.chunk.citation}  (score {r.score:.2f})")
+
+
+# ---------- Page 2: review a denial case (Phase 4 agent + Phase 5 queue) ----------
+def page_review_case(engine, conn):
+    st.subheader("Review a denial case")
+    with st.form("case_form"):
+        notice_date = st.date_input("Denial notice date")
+        service = st.text_input("Service", placeholder="knee replacement")
+        denial_reason = st.text_input("Denial reason", placeholder="missing recent clinical notes")
+        details = st.text_area("Details (optional)")
+        in_transition = st.checkbox("New enrollee in an active course of treatment (90-day transition period)")
+        submitted = st.form_submit_button("Review case")
+
+    if not submitted:
+        return
+    if not service.strip() or not denial_reason.strip():
+        st.error("Service and denial reason are required.")
+        return
+
+    case = Case(notice_date=notice_date, today=date.today(), service=service,
+                denial_reason=denial_reason, details=details, in_transition_period=in_transition)
+
+    with st.spinner("The agent is reviewing the case..."):
+        answer, item_id = process_case(engine, case, run_agent, conn)
+
+    if item_id is None:
+        st.success("✅ Routine case: no escalation needed.")
+    else:
+        st.warning(f"⚠️ Escalated: sent to the review queue as item #{item_id}.")
+    st.markdown(answer)
+
+
+# ---------- Page 3: the human review queue ----------
+def page_queue(conn):
+    pending = list_pending(conn)
+    st.subheader(f"Review queue ({len(pending)} pending)")
+    st.caption("Approve = the agent's plan is correct, proceed. Reject = the plan is wrong, handle manually.")
+    if not pending:
+        st.info("No cases waiting for review.")
+        return
+
+    for item in pending:
+        c = item.case
+        with st.expander(f"#{item.id} · {c.service} · notice {c.notice_date} · queued {item.created_at}"):
+            st.error(f"Why it's here: {item.reason}")
+            st.write(f"**Denial reason:** {c.denial_reason}")
+            if c.details:
+                st.write(f"**Details:** {c.details}")
+            st.markdown("**Agent's answer:**")
+            st.markdown(item.agent_answer)
+
+            reviewer = st.text_input("Your name", key=f"reviewer_{item.id}")
+            note = st.text_area("Decision note", key=f"note_{item.id}")
+            col1, col2 = st.columns(2)
+            decision = None
+            if col1.button("✅ Approve", key=f"approve_{item.id}"):
+                decision = "approved"
+            if col2.button("❌ Reject", key=f"reject_{item.id}"):
+                decision = "rejected"
+
+            if decision:
+                try:
+                    resolve(conn, item.id, decision, reviewer, note)
+                except ValueError as e:
+                    st.error(str(e))          # e.g. a missing reviewer name
+                else:
+                    st.rerun()                # refresh: the item leaves the queue
+
+
+# ---------- Main ----------
+st.title("🩺 OpsIntel")
+st.caption("Evidence-grounded answers for Medicare Advantage prior-authorization denials")
+
+engine = get_search_engine()
+conn = connect()      # a new connection each rerun (SQLite connections can't be shared across threads)
+
+page = st.sidebar.radio("Page", ["Ask a question", "Review a case", "Review queue"])
+if page == "Ask a question":
+    page_ask(engine)
+elif page == "Review a case":
+    page_review_case(engine, conn)
+else:
+    page_queue(conn)
