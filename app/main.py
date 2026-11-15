@@ -19,8 +19,8 @@ def main():
 
         for r in results:
             print(f"[{r.rank}] {r.chunk.citation}  (score {r.score:.2f})")   # blank 3: 2 decimals
-            print("    " + r.chunk.text[:150] + "...")
-
+            for sentence in r.evidence:
+                print("    > " + sentence)
 
 if __name__ == "__main__":
     main()

@@ -3,7 +3,7 @@ def reciprocal_rank_fusion(result_lists: list[list[tuple[float, int]]], k: int =
     # We ignore the scores and only use each chunk's rank in each list.
     totals = {}
     for results in result_lists:
-        for rank, (score, i) in enumerate(results, start=1):
+        for rank, (_, i) in enumerate(results, start=1):
             totals[i] = totals.get(i, 0) + 1 / (k + rank)
 
     fused = []

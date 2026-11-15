@@ -36,10 +36,14 @@ class BM25Index:
             total = total + bm25_tf * self.idf[word]
         return total
 
-    def search(self, query_tokens: list[str], top_k: int = 3) -> list[tuple[float, int]]:
+    def search(self, query_tokens: list[str], top_k: int = 3,
+               allowed: set[int] | None = None) -> list[tuple[float, int]]:
         # Returns (score, chunk_position) pairs, best first. Chunks scoring 0 are dropped.
+        # If `allowed` is given, only those chunk positions are searched (pre-filtering).
         results = []
         for i in range(self.N):
+            if allowed is not None and i not in allowed:
+                continue
             s = self.score(query_tokens, i)
             if s > 0:
                 results.append((s, i))

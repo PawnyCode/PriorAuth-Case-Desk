@@ -17,9 +17,11 @@ class Chunk(BaseModel):
     chunk_id: str = Field(min_length=1)
     doc_id: str
     doc_title: str
+    doc_type: DocType                      # NEW: copied from the parent Document
     section: str
     text: str = Field(min_length=1)
     metadata: dict[str, str] = {}
+
 
     @property
     def citation(self) -> str:

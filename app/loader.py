@@ -80,6 +80,7 @@ def chunk_document(doc: Document) -> list[Chunk]:
                 chunk_id=f"{doc.doc_id}#{make_slug(heading)}",
                 doc_id=doc.doc_id,
                 doc_title=doc.title,
+                doc_type=doc.doc_type, 
                 section=heading,
                 text=text,
             )

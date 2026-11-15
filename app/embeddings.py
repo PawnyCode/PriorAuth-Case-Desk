@@ -9,12 +9,16 @@ class EmbeddingIndex:
         self.vectors = self.model.encode(texts)           # every chunk → 384 numbers, ONCE
 
     # ---------- QUERYING: runs for every question ----------
-    def search(self, query: str, top_k: int = 3) -> list[tuple[float, int]]:
+    def search(self, query: str, top_k: int = 3,
+               allowed: set[int] | None = None) -> list[tuple[float, int]]:
         query_vector = self.model.encode(query)           # the question → 384 numbers
         scores = cos_sim(query_vector, self.vectors)[0]   # one similarity score per chunk
 
         results = []
         for i in range(len(scores)):
+            if allowed is not None and i not in allowed:
+                continue
             results.append((scores[i].item(), i))
         results.sort(reverse=True)
         return results[:top_k]
+

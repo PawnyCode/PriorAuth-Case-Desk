@@ -32,3 +32,10 @@ def test_synonym_timelines_vs_timeframes():
 
 def test_unrelated_question_returns_nothing():
     assert engine.search("banana smoothie") == []
+
+
+def test_filter_by_doc_type_returns_only_that_type():
+    results = engine.search("What is the timeframe for an expedited request?", doc_types=["sop"])
+    assert len(results) > 0
+    for r in results:
+        assert r.chunk.doc_type == "sop"

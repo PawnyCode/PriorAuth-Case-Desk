@@ -62,10 +62,10 @@ def main():
 
     # Each retriever: question in -> list of chunk ids out (best first, up to 10).
     def bm25_only(q):
-        return [chunks[i].chunk_id for score, i in engine.bm25.search(tokenize(q), top_k=10)]
+        return [chunks[i].chunk_id for _, i in engine.bm25.search(tokenize(q), top_k=10)]
 
     def embeddings_only(q):
-        return [chunks[i].chunk_id for score, i in engine.embeddings.search(q, top_k=10)]
+        return [chunks[i].chunk_id for _, i in engine.embeddings.search(q, top_k=10)]
 
     def hybrid(q):
         return [r.chunk.chunk_id for r in engine.search(q, top_k=10, rerank=False)]
