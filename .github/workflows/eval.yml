@@ -1,0 +1,31 @@
+name: Eval gate
+
+on:
+  pull_request:
+  workflow_dispatch:                # adds a "Run workflow" button on GitHub
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20             # never let a stuck agent burn money all day
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -r requirements.txt
+
+      - name: Run agent eval (single agent, fail below 75%)
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python -m app.agent_eval --agents single --min-pass-rate 0.75
+
+      - name: Trace report (cost and latency of this run)
+        if: always()                # run even if the gate failed, which is when you need it most
+        run: python -m app.trace_report

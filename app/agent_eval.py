@@ -1,6 +1,10 @@
 
 import time
 
+
+import argparse
+import sys
+import time
 from app.agent import run_agent
 from app.loader import load_chunks
 from app.multi_agent import run_supervisor
@@ -11,6 +15,8 @@ from app.observability import setup_logging, start_trace
 
 TODAY = "2026-11-13"
 RUNS = 3   # each case runs this many times, because LLM agents are non-deterministic
+AGENTS = {"single": run_agent, "multi": run_supervisor}
+
 
 
 AGENT_CASES = [
@@ -93,12 +99,16 @@ def evaluate(name: str, agent, engine: SearchEngine) -> tuple[dict, float]:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run the agent eval.")
+    parser.add_argument("--agents", nargs="+", choices=list(AGENTS), default=list(AGENTS),
+                        help="Which agents to evaluate (default: all)")
+    parser.add_argument("--min-pass-rate", type=float, default=None,
+                        help="Exit with code 1 if any agent scores below this (e.g. 0.75)")
+    args = parser.parse_args()
+
     setup_logging()
     engine = SearchEngine(load_chunks())
-    results = {
-        "single agent": evaluate("single agent", run_agent, engine),
-        "multi-agent": evaluate("multi-agent", run_supervisor, engine),
-    }
+    results = {name: evaluate(name, AGENTS[name], engine) for name in args.agents}
 
     total = len(AGENT_CASES) * RUNS
     print("\n========== SUMMARY ==========")
@@ -108,3 +118,12 @@ if __name__ == "__main__":
         for case_name, n in case_passes.items():
             flag = "" if n == RUNS else "  <- flaky" if n > 0 else "  <- always fails"
             print(f"    {case_name:28} {n}/{RUNS}{flag}")
+
+    if args.min_pass_rate is not None:
+        below = [name for name, (case_passes, _) in results.items()
+                 if sum(case_passes.values()) / total < args.min_pass_rate]
+        if below:
+            print(f"\nEVAL GATE FAILED: {below} below {args.min_pass_rate:.0%}")
+            sys.exit(1)
+        print(f"\nEVAL GATE PASSED (all agents >= {args.min_pass_rate:.0%})")
+
