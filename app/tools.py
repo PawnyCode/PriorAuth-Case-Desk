@@ -43,8 +43,10 @@ TOOLS = [
                     "doc_type": {
                         "type": "string",
                         "enum": ["all","regulation_summary", "sop", "operational_guide"],
-                         "description": "'regulation_summary' for Medicare rules, 'sop' for internal procedures, "
-                                       "'operational_guide' for documentation tips, or 'all'",
+                        "description": "'regulation_summary' for Medicare rules and deadlines, "
+                                       "'sop' for internal procedures and escalation criteria, "
+                                       "'operational_guide' for what documentation or clinical evidence to add to a case, "
+                                       "or 'all' if unsure",
                     },
                 },
                 "required": ["query", "doc_type"],

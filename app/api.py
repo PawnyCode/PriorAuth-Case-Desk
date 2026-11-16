@@ -47,6 +47,7 @@ class CaseRequest(BaseModel):
     denial_reason: str = Field(min_length=1)
     details: str = ""
     in_transition_period: bool = False
+    health_in_jeopardy: bool = False
 
 class CaseResponse(BaseModel):
     trace_id: str          # lets support find every log line for this request

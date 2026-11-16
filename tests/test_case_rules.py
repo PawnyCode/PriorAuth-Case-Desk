@@ -31,6 +31,22 @@ def test_transition_period_fires_rule_even_with_far_deadline():
     assert "transition period" in facts.rules_fired[0]
 
 
+def test_health_in_jeopardy_fires_rule_even_with_far_deadline():
+    case = Case(notice_date="2026-11-10", today="2026-11-13", service="cardiac catheterization",
+                denial_reason="not medically necessary", health_in_jeopardy=True)
+    facts = compute_case_facts(case)
+    assert facts.days_left > 10
+    assert len(facts.rules_fired) == 1
+    assert "jeopardize" in facts.rules_fired[0]
+
+
+def test_guardrail_escalates_health_in_jeopardy_when_agent_says_no():
+    case = Case(notice_date="2026-11-10", today="2026-11-13", service="cardiac catheterization",
+                denial_reason="not medically necessary", health_in_jeopardy=True)
+    fixed = enforce_escalation("DEADLINE: 2027-01-14\nESCALATE: no, routine case", compute_case_facts(case))
+    assert parse_escalate(fixed) is True
+
+
 def test_far_deadline_fires_no_rule():
     facts = compute_case_facts(make_case("2026-11-02"))
     assert facts.rules_fired == []

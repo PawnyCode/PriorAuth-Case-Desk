@@ -18,6 +18,7 @@ class Case(BaseModel):
     denial_reason: str
     details: str = ""
     in_transition_period: bool = False   # intake checkbox: new enrollee in an active course of treatment
+    health_in_jeopardy: bool = False     # intake checkbox: physician says a standard timeframe could seriously jeopardize health
 
 class CaseFacts(BaseModel):
     deadline: date
@@ -40,6 +41,10 @@ def compute_case_facts(case: Case) -> CaseFacts:
     if case.in_transition_period:
         rules_fired.append("The case involves a new enrollee in an active course of treatment "
                            "during the 90-day transition period.")
+
+    if case.health_in_jeopardy:
+        rules_fired.append("The treating physician indicates that waiting for a standard decision "
+                           "could seriously jeopardize the patient's health.")
 
     return CaseFacts(deadline=deadline, days_left=days_left, rules_fired=rules_fired)
 

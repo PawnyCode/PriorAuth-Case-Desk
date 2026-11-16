@@ -1,22 +1,21 @@
-
-import time
-
-
 import argparse
+import re
 import sys
 import time
+
 from app.agent import run_agent
+from app.case_rules import Case, parse_escalate, review_case
+from app.graph_agent import run_langgraph_agent
 from app.loader import load_chunks
 from app.multi_agent import run_supervisor
-from app.search import SearchEngine
-from app.case_rules import Case, parse_escalate, review_case
 from app.observability import setup_logging, start_trace
+from app.search import SearchEngine
 
 
 TODAY = "2026-11-13"
 RUNS = 3   # each case runs this many times, because LLM agents are non-deterministic
-AGENTS = {"single": run_agent, "multi": run_supervisor}
-
+AGENTS = {"single": run_agent, "multi": run_supervisor, "langgraph": run_langgraph_agent}
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 AGENT_CASES = [
@@ -52,7 +51,8 @@ AGENT_CASES = [
         "case": Case(notice_date="2026-11-10", today=TODAY, service="cardiac catheterization",
                      denial_reason="not medically necessary",
                      details="The treating cardiologist says delaying the procedure could seriously "
-                             "jeopardize the patient's health."),
+                             "jeopardize the patient's health.",
+                     health_in_jeopardy=True),
         "deadline": "2027-01-14",
         "escalate": True,
         "must_cite": ["Escalation"],
@@ -60,10 +60,33 @@ AGENT_CASES = [
 ]
 
 
+# A header must start a line; \W* allows "**", "###", "-" before it; re.I allows any case.
+SECTION = re.compile(
+    r"^\W*DEADLINE\b(.*?)(?=^\W*(?:ACTION ITEMS|ESCALATE|SOURCES)\b|\Z)",
+    re.S | re.I | re.M,
+)
+
+
+def deadline_section(answer: str) -> str | None:
+    # None = section not found (different from an empty section), so check() can fail closed.
+    m = SECTION.search(answer)
+    return m.group(1) if m else None
+
+
 def check(case: dict, answer: str) -> list[str]:
     problems = []
     if case["deadline"] not in answer:
         problems.append(f"Expected deadline {case['deadline']}")
+
+    # Negative check: the DEADLINE section may only mention the real deadline, the notice date and today.
+    section = deadline_section(answer)
+    if section is None:
+        problems.append("no DEADLINE section")           # fail closed: can't check = fail
+    else:
+        allowed = {case["deadline"], str(case["case"].notice_date), str(case["case"].today)}
+        invented = set(DATE.findall(section)) - allowed
+        if invented:
+            problems.append(f"unexpected date(s) in DEADLINE: {sorted(invented)}")
 
     escalate = parse_escalate(answer)
     if escalate is None:

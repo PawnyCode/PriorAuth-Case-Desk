@@ -7,3 +7,5 @@ python-dotenv
 streamlit
 fastapi
 uvicorn
+langgraph
+langchain-openai

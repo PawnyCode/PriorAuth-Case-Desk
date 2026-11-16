@@ -1,7 +1,7 @@
 .venv/
 __pycache__/
 .env
-scratch.py
+scratch*.py
 .pytest_cache/
 data/*.db
 logs/

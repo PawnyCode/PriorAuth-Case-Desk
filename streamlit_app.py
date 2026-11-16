@@ -85,6 +85,7 @@ def page_review_case(engine, conn):
         denial_reason = st.text_input("Denial reason", placeholder="missing recent clinical notes")
         details = st.text_area("Details (optional)")
         in_transition = st.checkbox("New enrollee in an active course of treatment (90-day transition period)")
+        in_jeopardy = st.checkbox("Physician says a standard timeframe could seriously jeopardize the patient's health")
         submitted = st.form_submit_button("Review case")
 
     if not submitted:
@@ -94,7 +95,8 @@ def page_review_case(engine, conn):
         return
 
     case = Case(notice_date=notice_date, today=date.today(), service=service,
-                denial_reason=denial_reason, details=details, in_transition_period=in_transition)
+                denial_reason=denial_reason, details=details, in_transition_period=in_transition,
+                health_in_jeopardy=in_jeopardy)
 
     with st.spinner("The agent is reviewing the case..."):
         answer, item_id = process_case(engine, case, run_agent, conn)

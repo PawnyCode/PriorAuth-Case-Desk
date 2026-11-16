@@ -37,8 +37,7 @@ def summarize_trace(events: list[dict]) -> dict:
         "llm_ms": sum(e["latency_ms"] for e in llm_calls),
         "tool_calls": sum(1 for e in events if e["event"] == "tool_call"),
         "guardrail": any(e["event"] == "guardrail_override" for e in events),
-        "system": "multi" if any(e.get("agent") == "supervisor" for e in events) else "single",
-
+        "system": next((e["agent"] for e in events if e["event"] == "llm_call"), "none"),
     }
 
 
@@ -81,12 +80,11 @@ def main() -> None:
     print("\nTool usage:")
     for tool, count in tools.most_common():
         print(f"  {tool:22} {count}")
+
     print("\nBy system:")
-    for system in ("single", "multi"):
+    for system in sorted({s["system"] for s in summaries}):
         group = [s for s in summaries if s["system"] == system]
-        if not group:
-            continue
-        print(f"  {system:7} n={len(group):2}   "
+        print(f"  {system:10} n={len(group):2}   "
               f"{mean(s['prompt_tokens'] for s in group):,.0f} in + "
               f"{mean(s['completion_tokens'] for s in group):,.0f} out   "
               f"{mean(s['llm_calls'] for s in group):.1f} LLM calls   "
