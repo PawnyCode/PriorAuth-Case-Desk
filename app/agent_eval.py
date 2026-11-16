@@ -6,6 +6,7 @@ import time
 from app.agent import run_agent
 from app.case_rules import Case, parse_escalate, review_case
 from app.graph_agent import run_langgraph_agent
+from app.graph_supervisor import run_langgraph_supervisor
 from app.loader import load_chunks
 from app.multi_agent import run_supervisor
 from app.observability import setup_logging, start_trace
@@ -14,7 +15,8 @@ from app.search import SearchEngine
 
 TODAY = "2026-11-13"
 RUNS = 3   # each case runs this many times, because LLM agents are non-deterministic
-AGENTS = {"single": run_agent, "multi": run_supervisor, "langgraph": run_langgraph_agent}
+AGENTS = {"single": run_agent, "multi": run_supervisor,
+          "langgraph": run_langgraph_agent, "langgraph_multi": run_langgraph_supervisor}
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 

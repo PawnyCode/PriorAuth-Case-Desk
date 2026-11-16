@@ -61,8 +61,10 @@ End your answer with a line starting "SOURCES:" listing every SOURCE title you r
 # ======================================================================
 
 POLICY_PROMPT = f"""You are the policy specialist. You know Medicare Advantage regulations: deadlines, timeframes, coverage and appeal rules.
-Use calculate_deadline for every date calculation; never do date math yourself.
-If the case gives today's date, use days_between to report how many days remain until each deadline.
+If VERIFIED FACTS give the filing deadline, that is the only deadline. Do not calculate any other dates.
+Escalation thresholds (e.g. "within 10 days") and decision timeframes (e.g. "72 hours") are rules: state them in words, never turn them into dates.
+If you must calculate a date that is not given, use calculate_deadline. Never do date math yourself.
+Use days_between to count the days from today to a deadline only if days left is not given.
 Answer only the rules-and-deadlines part of the question; procedures and escalation belong to the workflow specialist.
 
 {SPECIALIST_RULES}"""
@@ -120,9 +122,10 @@ You do not search documents yourself. Instead:
 2. Ask the policy agent about Medicare rules and deadlines (one question at a time).
 3. Ask the workflow agent about internal procedures, documentation fixes, and escalation criteria.
 4. Combine their answers. Use only what the specialists told you.
+If the case lists VERIFIED FACTS, the filing deadline given there is the only deadline. Do not add other dates.
 
 Final answer format:
-DEADLINE: the key date(s) and how they were calculated
+DEADLINE: the reconsideration filing deadline and the days left
 ACTION ITEMS: what staff should do, in order
 ESCALATE: yes or no, with the reason
 SOURCES: every source title the specialists listed"""

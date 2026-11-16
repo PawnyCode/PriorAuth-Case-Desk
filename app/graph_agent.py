@@ -6,7 +6,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 from langgraph.errors import GraphRecursionError
-from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.graph import START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
 from app import tools as t
@@ -20,9 +20,39 @@ from app.search import SearchEngine
 logger = logging.getLogger("opsintel.agent")
 LABEL = "langgraph"
 
+
+# ---------- Tools that don't need the search engine (shared with graph_supervisor.py) ----------
+# parse_docstring=True turns the "Args:" section into per-argument descriptions in the schema.
+
+@tool(parse_docstring=True)
+def calculate_deadline(start_date: str, days: int) -> str:
+    """Add a number of calendar days to a date and return the resulting date.
+
+    Use this for any deadline calculation; never calculate dates yourself.
+
+    Args:
+        start_date: Start date in YYYY-MM-DD format
+        days: Number of calendar days to add
+    """
+    return t.calculate_deadline(start_date, days)
+
+
+@tool(parse_docstring=True)
+def days_between(start_date: str, end_date: str) -> str:
+    """Count the calendar days from start_date to end_date.
+
+    Use it to find how many days remain until a deadline (start_date = today).
+    A negative result means the deadline has passed. Never count days yourself.
+
+    Args:
+        start_date: Earlier date, YYYY-MM-DD
+        end_date: Later date, YYYY-MM-DD
+    """
+    return t.days_between(start_date, end_date)
+
+
 def make_tools(engine: SearchEngine) -> list:
-    # parse_docstring=True turns the "Args:" section into per-argument descriptions,
-    # so the schema matches the hand-written one in tools.py (including "A short search query").
+    # search_policies needs the engine, so it is built per engine (a closure).
 
     @tool(parse_docstring=True)
     def search_policies(query: str,
@@ -39,41 +69,16 @@ def make_tools(engine: SearchEngine) -> list:
         """
         return t.search_policies(engine, query, doc_type)
 
-    @tool(parse_docstring=True)
-    def calculate_deadline(start_date: str, days: int) -> str:
-        """Add a number of calendar days to a date and return the resulting date.
-
-        Use this for any deadline calculation; never calculate dates yourself.
-
-        Args:
-            start_date: Start date in YYYY-MM-DD format
-            days: Number of calendar days to add
-        """
-        return t.calculate_deadline(start_date, days)
-
-    @tool(parse_docstring=True)
-    def days_between(start_date: str, end_date: str) -> str:
-        """Count the calendar days from start_date to end_date.
-
-        Use it to find how many days remain until a deadline (start_date = today).
-        A negative result means the deadline has passed. Never count days yourself.
-
-        Args:
-            start_date: Earlier date, YYYY-MM-DD
-            end_date: Later date, YYYY-MM-DD
-        """
-        return t.days_between(start_date, end_date)
-
     return [search_policies, calculate_deadline, days_between]
 
 
-def build_graph(engine: SearchEngine):
+# ---------- The factory: one agent ⇄ tools loop, reused for every agent (like run_loop) ----------
+
+def build_agent_graph(label: str, tools: list):
     if settings.openai_api_key is None:
         raise RuntimeError("OPENAI_API_KEY is not set. Put it in .env (local) or in the environment (Docker/Azure).")
 
-    tools = make_tools(engine)
     llm = ChatOpenAI(model=MODEL, api_key=settings.openai_api_key.get_secret_value()).bind_tools(tools, strict=True)
-
 
     def call_model(state: MessagesState) -> dict:
         step = sum(isinstance(m, AIMessage) for m in state["messages"]) + 1
@@ -82,14 +87,14 @@ def build_graph(engine: SearchEngine):
         usage = response.usage_metadata or {}
         # Same log events as agent_loop.py, so trace_report.py works unchanged.
         logger.info("llm_call", extra={"fields": {
-            "agent": LABEL, "step": step,
+            "agent": label, "step": step,
             "latency_ms": round((time.perf_counter() - start) * 1000),
             "prompt_tokens": usage.get("input_tokens", 0),
             "completion_tokens": usage.get("output_tokens", 0),
         }})
         for call in response.tool_calls:
             logger.info("tool_call", extra={"fields": {
-                "agent": LABEL, "step": step, "tool": call["name"], "args": call["args"],
+                "agent": label, "step": step, "tool": call["name"], "args": call["args"],
             }})
         return {"messages": [response]}
 
@@ -101,23 +106,32 @@ def build_graph(engine: SearchEngine):
     graph.add_edge("tools", "agent")
     return graph.compile()
 
-def run_langgraph_agent(engine: SearchEngine, case: str, max_steps: int = 8) -> str:
-    # Same signature as run_agent, so review_case / process_case / the eval accept it unchanged (DI!).
-    app = build_graph(engine)
+
+def run_graph(app, label: str, system_prompt: str, user_content: str, max_steps: int = 8) -> str:
+    # The LangGraph twin of run_loop: same inputs, same step-limit message.
+    # Returning a message (instead of raising) matters once a graph runs INSIDE another graph's tool:
+    # the parent agent reads the message instead of the whole case crashing.
     try:
         result = app.invoke(
-            {"messages": [SystemMessage(SYSTEM_PROMPT), HumanMessage(case)]},
-            config={"recursion_limit": 2 * max_steps + 1},
+            {"messages": [SystemMessage(system_prompt), HumanMessage(user_content)]},
+            config={"recursion_limit": 2 * max_steps + 1},   # each step = agent node + tools node
         )
     except GraphRecursionError:
-        logger.warning("step_limit_reached", extra={"fields": {"agent": LABEL, "max_steps": max_steps}})
-        return f"The {LABEL} agent reached its step limit without finishing. Escalate this case to a human reviewer."
+        logger.warning("step_limit_reached", extra={"fields": {"agent": label, "max_steps": max_steps}})
+        return f"The {label} agent reached its step limit without finishing. Escalate this case to a human reviewer."
     return result["messages"][-1].content
+
+
+def run_langgraph_agent(engine: SearchEngine, case: str, max_steps: int = 8) -> str:
+    # Same signature as run_agent, so review_case / process_case / the eval accept it unchanged (DI!).
+    app = build_agent_graph(LABEL, make_tools(engine))
+    return run_graph(app, LABEL, SYSTEM_PROMPT, case, max_steps)
+
 
 if __name__ == "__main__":
     setup_logging()
     engine = SearchEngine(load_chunks())
-    print(build_graph(engine).get_graph().draw_ascii())       # see your graph!
+    print(build_agent_graph(LABEL, make_tools(engine)).get_graph().draw_ascii())       # see your graph!
     case = ("Denial notice dated 2026-10-02 for a lumbar spine MRI. "
             "Denial reason: no evidence of failed conservative treatment. "
             "What is the reconsideration filing deadline, and should this case be escalated?")
