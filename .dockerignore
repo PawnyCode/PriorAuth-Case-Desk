@@ -1,0 +1,17 @@
+# Secrets: never send to Docker
+.env
+
+# #Local junk / state
+.git
+.venb
+**/__pycache__
+.pytest_cache
+.vscode
+logs/
+data/*.db
+models/
+
+# Not needed to RUN the API
+tests/
+scratch.py
+debug_search.py
