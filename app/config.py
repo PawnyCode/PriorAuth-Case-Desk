@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     langfuse_public_key: str | None = Field(default=None, validation_alias="LANGFUSE_PUBLIC_KEY")
     langfuse_secret_key: SecretStr | None = Field(default=None, validation_alias="LANGFUSE_SECRET_KEY")
     langfuse_base_url: str = Field(default="https://cloud.langfuse.com", validation_alias="LANGFUSE_BASE_URL")
+    api_key: SecretStr | None = None      # env: OPSINTEL_API_KEY (the env_prefix adds OPSINTEL_)
+
 
 
 settings = Settings()

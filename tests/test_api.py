@@ -2,9 +2,13 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app.api import app, get_agent, get_conn, get_engine
+from app.config import settings
 from app.review_queue import connect
+
+TEST_KEY = "test-key"
 
 
 def fake_agent_says(answer_text: str):
@@ -23,7 +27,8 @@ def days_ago(n: int) -> str:
 
 
 @pytest.fixture
-def client(tmp_path):
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "api_key", SecretStr(TEST_KEY))      # undone automatically after each test
     db_path = tmp_path / "test.db"
 
     def test_conn():
@@ -36,7 +41,7 @@ def client(tmp_path):
     app.dependency_overrides[get_conn] = test_conn
     app.dependency_overrides[get_engine] = lambda: None                      # fake agents don't search
     app.dependency_overrides[get_agent] = lambda: fake_agent_says("ESCALATE: no")
-    yield TestClient(app)              # no "with": lifespan doesn't run, so the real model never loads
+    yield TestClient(app, headers={"X-API-Key": TEST_KEY})             # every request sends the key
     app.dependency_overrides.clear()
 
 
@@ -87,3 +92,22 @@ def test_invalid_input_is_rejected_before_the_agent_runs(client, bad_body):
     app.dependency_overrides[get_agent] = lambda: exploding_agent
     r = client.post("/cases", json=bad_body)
     assert r.status_code == 422
+
+def test_missing_key_is_rejected(client):
+    r = TestClient(app).post("/cases", json=VALID)          # a client WITHOUT the header
+    assert r.status_code == 401
+
+
+def test_wrong_key_is_rejected(client):
+    r = TestClient(app, headers={"X-API-Key": "wrong"}).get("/queue")
+    assert r.status_code == 401
+
+
+def test_health_needs_no_key(client):
+    assert TestClient(app).get("/health").status_code == 200
+
+
+def test_server_without_key_fails_closed(client, monkeypatch):
+    monkeypatch.setattr(settings, "api_key", None)
+    assert TestClient(app, headers={"X-API-Key": "anything"}).get("/queue").status_code == 503
+

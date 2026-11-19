@@ -10,6 +10,16 @@ from app.loader import load_chunks
 from app.observability import setup_logging, trace_id
 from app.review_queue import connect, list_pending, process_case
 from app.search import SearchEngine
+import secrets
+from contextlib import asynccontextmanager
+from datetime import date
+
+from fastapi import Depends, FastAPI, HTTPException, Security, status
+from fastapi.security import APIKeyHeader
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.config import settings
+
 
 resources = {}
 
@@ -35,6 +45,19 @@ def get_engine():
 
 def get_agent():
     return run_agent
+
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def require_api_key(key: str | None = Security(api_key_header)) -> None:
+    expected = settings.api_key
+    if expected is None:
+        # Fail closed: a missing setting must never mean "open to everyone".
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "API key is not configured on the server")
+    if key is None or not secrets.compare_digest(key, expected.get_secret_value()):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing or invalid API key",
+                            headers={"WWW-Authenticate": "ApiKey"})
+
 
 
 
@@ -66,7 +89,7 @@ class QueueItem(BaseModel):
 def health():
     return {"status": "ok"}
 
-@app.post("/cases", response_model=CaseResponse)
+@app.post("/cases", response_model=CaseResponse, dependencies=[Depends(require_api_key)])
 def review(req: CaseRequest, conn=Depends(get_conn), engine=Depends(get_engine), agent=Depends(get_agent)):
     case = Case(**req.model_dump(), today=date.today())
     answer, item_id = process_case(engine, case, agent, conn)
@@ -74,8 +97,7 @@ def review(req: CaseRequest, conn=Depends(get_conn), engine=Depends(get_engine),
                         item_id=item_id, answer=answer)
 
 
-@app.get("/queue", response_model=list[QueueItem])
+@app.get("/queue", response_model=list[QueueItem], dependencies=[Depends(require_api_key)])
 def queue(conn=Depends(get_conn)):
     return [QueueItem(id=i.id, created_at=i.created_at, service=i.case.service, reason=i.reason)
             for i in list_pending(conn)]
-
