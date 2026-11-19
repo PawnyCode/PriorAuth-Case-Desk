@@ -9,6 +9,7 @@ from langgraph.errors import GraphRecursionError
 from langgraph.graph import START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
+
 from app import tools as t
 from app.agent import SYSTEM_PROMPT
 from app.config import settings
@@ -16,6 +17,8 @@ from app.llm import MODEL
 from app.loader import load_chunks
 from app.observability import setup_logging
 from app.search import SearchEngine
+from app.tracing import langgraph_callbacks, trace_attributes
+
 
 logger = logging.getLogger("opsintel.agent")
 LABEL = "langgraph"
@@ -107,14 +110,14 @@ def build_agent_graph(label: str, tools: list):
     return graph.compile()
 
 
-def run_graph(app, label: str, system_prompt: str, user_content: str, max_steps: int = 8) -> str:
+def run_graph(app, label: str, system_prompt: str, user_content: str, max_steps: int = 8, callbacks: list | None = None) -> str:
     # The LangGraph twin of run_loop: same inputs, same step-limit message.
     # Returning a message (instead of raising) matters once a graph runs INSIDE another graph's tool:
     # the parent agent reads the message instead of the whole case crashing.
     try:
         result = app.invoke(
             {"messages": [SystemMessage(system_prompt), HumanMessage(user_content)]},
-            config={"recursion_limit": 2 * max_steps + 1},   # each step = agent node + tools node
+            config={"recursion_limit": 2 * max_steps + 1, "callbacks": callbacks or []},   # each step = agent node + tools node
         )
     except GraphRecursionError:
         logger.warning("step_limit_reached", extra={"fields": {"agent": label, "max_steps": max_steps}})
@@ -125,7 +128,8 @@ def run_graph(app, label: str, system_prompt: str, user_content: str, max_steps:
 def run_langgraph_agent(engine: SearchEngine, case: str, max_steps: int = 8) -> str:
     # Same signature as run_agent, so review_case / process_case / the eval accept it unchanged (DI!).
     app = build_agent_graph(LABEL, make_tools(engine))
-    return run_graph(app, LABEL, SYSTEM_PROMPT, case, max_steps)
+    with trace_attributes(LABEL):
+        return run_graph(app, LABEL, SYSTEM_PROMPT, case, max_steps, callbacks=langgraph_callbacks())
 
 
 if __name__ == "__main__":

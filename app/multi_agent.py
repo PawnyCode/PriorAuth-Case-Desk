@@ -3,6 +3,7 @@ from app.loader import load_chunks
 from app.observability import setup_logging
 from app.search import SearchEngine
 from app.tools import TOOLS, calculate_deadline, AGENT_TOP_K, days_between
+from app.tracing import trace_attributes
 
 
 DEADLINE_TOOL = next(t for t in TOOLS if t["function"]["name"] == "calculate_deadline")
@@ -144,8 +145,8 @@ def run_supervisor(engine: SearchEngine, case: str) -> str:
         if name == "ask_workflow_agent":
             return ask_workflow_agent(engine, case, args["question"])
         return f"Error: unknown tool '{name}'."
-
-    return run_loop("supervisor", SUPERVISOR_PROMPT, case, SUPERVISOR_TOOLS, execute, max_steps=6)
+    with trace_attributes("supervisor"):
+        return run_loop("supervisor", SUPERVISOR_PROMPT, case, SUPERVISOR_TOOLS, execute, max_steps=6)
 
 if __name__ == "__main__":
     setup_logging()

@@ -11,6 +11,7 @@ from app.loader import load_chunks
 from app.multi_agent import run_supervisor
 from app.observability import setup_logging, start_trace
 from app.search import SearchEngine
+from app.tracing import flush_tracing
 
 
 TODAY = "2026-11-13"
@@ -134,6 +135,7 @@ if __name__ == "__main__":
     setup_logging()
     engine = SearchEngine(load_chunks())
     results = {name: evaluate(name, AGENTS[name], engine) for name in args.agents}
+    flush_tracing()
 
     total = len(AGENT_CASES) * RUNS
     print("\n========== SUMMARY ==========")

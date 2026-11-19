@@ -3,6 +3,7 @@ from app.loader import load_chunks
 from app.observability import setup_logging
 from app.search import SearchEngine
 from app.tools import TOOLS, run_tool
+from app.tracing import trace_attributes
 
 
 SYSTEM_PROMPT = """You are OpsIntel, a case-review assistant for healthcare operations staff handling Medicare Advantage prior-authorization denials.
@@ -27,7 +28,8 @@ def run_agent(engine: SearchEngine, case: str, max_steps: int = 8) -> str:
     def execute(name: str, args: dict) -> str:
         return run_tool(engine, name, args)
 
-    return run_loop("single", SYSTEM_PROMPT, case, TOOLS, execute, max_steps)
+    with trace_attributes("single"):
+        return run_loop("single", SYSTEM_PROMPT, case, TOOLS, execute, max_steps)
 
 
 if __name__ == "__main__":

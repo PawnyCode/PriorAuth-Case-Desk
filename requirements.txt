@@ -9,3 +9,4 @@ fastapi
 uvicorn
 langgraph
 langchain-openai
+langfuse>=5.0

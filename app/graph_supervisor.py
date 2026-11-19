@@ -14,6 +14,8 @@ from app.loader import load_chunks
 from app.multi_agent import POLICY_PROMPT, SUPERVISOR_PROMPT, WORKFLOW_PROMPT, search_as_text
 from app.observability import setup_logging
 from app.search import SearchEngine
+from app.tracing import langgraph_callbacks, trace_attributes
+
 
 # Distinct labels: "supervisor"/"policy"/"workflow" are the plain version's labels,
 # and trace_report.py groups traces by the first agent label it sees.
@@ -82,7 +84,9 @@ def build_supervisor_graph(engine: SearchEngine, case: str):
 def run_langgraph_supervisor(engine: SearchEngine, case: str) -> str:
     # Same signature as run_supervisor → plugs into review_case / the eval unchanged.
     app = build_supervisor_graph(engine, case)
-    return run_graph(app, SUPERVISOR_LABEL, SUPERVISOR_PROMPT, case, max_steps=6)
+    with trace_attributes(SUPERVISOR_LABEL):
+        return run_graph(app, SUPERVISOR_LABEL, SUPERVISOR_PROMPT, case, max_steps=6,
+                         callbacks=langgraph_callbacks())
 
 
 if __name__ == "__main__":
