@@ -30,3 +30,49 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the image
         run: docker build -t opsintel-api .
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: test                                   # never deploy code that failed the tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    concurrency: deploy-production                # two pushes in a row: deploys run one at a time
+    permissions:
+      id-token: write                             # lets the job request GitHub's OIDC token
+      contents: read
+    env:
+      ACR: opsintelacr32266
+      RG: rg-opsintel
+      APP: opsintel-api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to Azure (OIDC, no stored secret)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and push the image (tagged with the commit SHA)
+        run: |
+          az acr login -n "$ACR"
+          IMAGE="$ACR.azurecr.io/opsintel-api:${{ github.sha }}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Roll out the new image (secrets, /data volume and scale settings are kept)
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt
+          az containerapp update -g "$RG" -n "$APP" --image "$IMAGE" -o none
+
+      - name: Smoke test
+        run: |
+          FQDN=$(az containerapp show -g "$RG" -n "$APP" --query properties.configuration.ingress.fqdn -o tsv)
+          for i in $(seq 1 10); do
+            if curl -fsS -m 60 "https://$FQDN/health"; then echo; echo "deploy OK"; exit 0; fi
+            sleep 20
+          done
+          echo "health check failed after deploy"; exit 1
+  
+        
