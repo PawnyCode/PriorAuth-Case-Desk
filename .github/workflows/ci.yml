@@ -46,12 +46,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check Azure settings are visible (prints yes/no only, never values)
+        env:
+          V_CLIENT: ${{ vars.AZURE_CLIENT_ID }}
+          V_TENANT: ${{ vars.AZURE_TENANT_ID }}
+          V_SUB: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          S_CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
+          S_TENANT: ${{ secrets.AZURE_TENANT_ID }}
+          S_SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          for name in CLIENT TENANT SUB; do
+            v="V_$name"; s="S_$name"
+            echo "AZURE_$name -> as Variable: $([ -n "${!v}" ] && echo yes || echo no) | as Secret: $([ -n "${!s}" ] && echo yes || echo no)"
+          done
+
       - name: Log in to Azure (OIDC, no stored secret)
         uses: azure/login@v2
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          # Accept the IDs from repository Variables (preferred) or Secrets.
+          client-id: ${{ vars.AZURE_CLIENT_ID || secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID || secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID || secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Build and push the image (tagged with the commit SHA)
         run: |
