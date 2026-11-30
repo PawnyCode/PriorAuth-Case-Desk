@@ -12,7 +12,7 @@ from app.case_memory import find_similar_decisions
 from app.observability import setup_logging
 
 
-st.set_page_config(page_title="OpsIntel", page_icon="🩺", layout="wide")
+st.set_page_config(page_title="PriorAuth Case Desk", page_icon="🩺", layout="wide")
 setup_logging()
 
 
@@ -59,7 +59,7 @@ def page_ask(engine):
                 for sentence in r.evidence:
                     st.markdown(f"> {sentence}")
 
-    with st.expander("How OpsIntel searched"):
+    with st.expander("How PriorAuth Case Desk searched"):
         st.write("**Also searched for:**", rewrites)
         for r in results:
             st.write(f"{r.rank}. {r.chunk.citation}  (score {r.score:.2f})")
@@ -151,7 +151,7 @@ def page_queue(engine, conn):
 
 
 # ---------- Main ----------
-st.title("🩺 OpsIntel")
+st.title("🩺 PriorAuth Case Desk")
 st.caption("Evidence-grounded answers for Medicare Advantage prior-authorization denials")
 
 engine = get_search_engine()
