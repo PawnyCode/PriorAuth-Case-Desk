@@ -76,9 +76,20 @@ def generate_answer(question: str, results: list[SearchResult]) -> GroundedAnswe
             escalate=True,
             escalation_reason="The model did not return a valid answer.",
         )
+    return apply_escalation_rules(parsed)
+
+
+def apply_escalation_rules(parsed: GroundedAnswer) -> GroundedAnswer:
+    # Code guardrails on top of the model's own judgment. They can only ADD an escalation, never remove one.
     if parsed.confidence == "low" and not parsed.escalate:
         parsed.escalate = True
         parsed.escalation_reason = "Low confidence: the evidence does not clearly answer the question."
+    # Grounding rule: the prompt requires a citation for every fact, so an answer that cites no evidence is not
+    # grounded. Self-rated confidence can't be trusted here (the model sometimes rates "high" while saying the
+    # evidence doesn't answer the question), so this check doesn't depend on it.
+    if not parsed.citations and not parsed.escalate:
+        parsed.escalate = True
+        parsed.escalation_reason = "Ungrounded: the answer cites no evidence."
     return parsed
 
 class SearchQueries(BaseModel):
