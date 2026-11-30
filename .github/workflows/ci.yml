@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    paths-ignore: ["**.md"]         # docs-only commits don't run CI or redeploy the app
   pull_request:
 
 jobs:
