@@ -5,3 +5,4 @@ scratch*.py
 .pytest_cache/
 data/*.db
 logs/
+CLAUDE.local.md

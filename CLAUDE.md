@@ -6,10 +6,6 @@ reconsideration deadline, lists the action items and decides whether to escalate
 
 Repo: github.com/PawnyCode/PriorAuth-Case-Desk (private). Work on `master`.
 
-## Working with the user
-The user is learning production AI engineering. By default, **teach**: explain each concept briefly, show complete code,
-and let the user type it. Edit the files yourself only when they say "do it / fix it for me", then explain what changed.
-
 ## Architecture
 
 ```
