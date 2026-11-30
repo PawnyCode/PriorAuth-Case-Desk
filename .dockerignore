@@ -3,7 +3,7 @@
 
 # #Local junk / state
 .git
-.venb
+.venv
 **/__pycache__
 .pytest_cache
 .vscode
@@ -13,5 +13,4 @@ models/
 
 # Not needed to RUN the API
 tests/
-scratch.py
-debug_search.py
+scratch*.py
